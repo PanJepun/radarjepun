@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RadarBali - Live Air Traffic</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+*{box-sizing:border-box;font-family:Arial,sans-serif}
+body{margin:0}
+#map{height:100vh;width:100%;background:#7fb3b0}
+.leaflet-tile-pane{filter:saturate(1.25) hue-rotate(-8deg)}
+.leaflet-control-zoom{display:none}
+.bar{position:fixed;top:0;left:0;right:0;z-index:1000;color:#fff;
+ display:flex;align-items:center;gap:16px;padding:12px 20px;
+ background:linear-gradient(180deg,#000a,transparent)}
+.logo{font-size:24px;font-weight:900;text-shadow:0 1px 4px #000}
+.logo span{color:#f5c518}
+.logo small{display:block;font-size:9px;letter-spacing:3px}
+#cari{margin-left:auto;padding:11px 16px;border-radius:9px;border:0;width:280px;font-size:15px}
+#jumlah{background:#f5c518;color:#111;border-radius:99px;padding:5px 14px;font-weight:900}
+.kiri{position:fixed;left:12px;top:76px;z-index:1000;width:310px;color:#fff}
+.kotak{background:#1e1e1ef2;border-radius:12px;margin-bottom:12px;overflow:hidden}
+.kotak h3{margin:0;padding:13px 16px;font-size:16px;border-bottom:1px solid #fff2}
+.live{background:#f5c518;color:#111;font-size:10px;border-radius:4px;padding:2px 6px;vertical-align:2px}
+.item{padding:11px 16px;border-bottom:1px solid #fff1;cursor:pointer}
+.item:hover{background:#fff1}
+.item b{font-size:16px}
+.tag{background:#fff;color:#111;border-radius:4px;padding:1px 6px;font-size:11px;font-weight:bold}
+.tag.biru{background:#2f6fb2;color:#fff}
+.item small{color:#ccc;display:block;margin-top:3px}
+.kota{display:flex;gap:7px;flex-wrap:wrap;padding:12px 16px}
+.kota button{background:#333;color:#fff;border:1px solid #fff3;border-radius:99px;
+ padding:7px 13px;font-weight:bold;cursor:pointer}
+.kota button:hover{background:#f5c518;color:#111}
+.zoom{position:fixed;right:16px;top:38%;z-index:1000;display:flex;flex-direction:column;gap:10px}
+.zoom button{width:46px;height:46px;border-radius:50%;border:0;background:#1e1e1ee6;
+ color:#fff;font-size:24px;cursor:pointer}
+.toolbar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:1000;
+ background:#1e1e1ef2;border-radius:16px;display:flex;color:#fff;overflow:hidden}
+.toolbar button{background:none;border:0;color:#fff;padding:11px 22px;cursor:pointer;font-size:13px}
+.toolbar button span{display:block;font-size:21px;margin-bottom:3px}
+.toolbar button.aktif{color:#f5c518}
+.panel{position:fixed;right:14px;top:76px;z-index:1000;width:300px;background:#111e;
+ color:#fff;border-radius:14px;padding:16px;display:none;max-height:80vh;overflow:auto}
+.panel .cs{font-size:26px;font-weight:900;color:#f5c518}
+.panel .tutup{float:right;background:none;border:0;color:#fff;font-size:20px;cursor:pointer}
+.row{border-bottom:1px solid #ffffff22;padding:11px 0}
+.row small{color:#aaa;letter-spacing:1px;font-size:11px}
+.row b{display:block;font-size:18px;margin-top:3px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.btn{width:100%;margin-top:14px;padding:12px;border:0;border-radius:10px;
+ background:#f5c518;font-weight:900;cursor:pointer}
+.pesawat{font-size:23px;color:#f5c518;text-shadow:0 0 3px #000;cursor:pointer}
+.label{background:#111c;color:#fff;border:0;border-radius:4px;padding:1px 6px;
+ font-size:11px;font-weight:bold;white-space:nowrap}
+.label:before{display:none}
+.status{position:fixed;bottom:92px;left:50%;transform:translateX(-50%);z-index:1000;
+ background:#111d;color:#fff;padding:8px 18px;border-radius:99px;font-size:13px;white-space:nowrap}
+@media(max-width:760px){.kiri{display:none}#cari{width:150px}.panel{width:calc(100% - 28px)}}
+</style>
+</head>
+<body>
+<div class="bar">
+  <div class="logo">◎ Radar<span>Bali</span><small>LIVE AIR TRAFFIC</small></div>
+  <span id="jumlah">...</span>
+  <input id="cari" placeholder="🔍 Cari callsign, mis. GIA123">
+</div>
+
+<div class="kiri">
+  <div class="kotak">
+    <h3>Pesawat di layar <span class="live">LIVE</span></h3>
+    <div id="daftar"><div class="item"><small>Memuat data...</small></div></div>
+  </div>
+  <div class="kotak">
+    <h3>Lompat ke kota</h3>
+    <div class="kota">
+      <button onclick="keKota(-8.65,115.20,8)">Bali</button>
+      <button onclick="keKota(-6.20,106.85,9)">Jakarta</button>
+      <button onclick="keKota(-7.25,112.75,9)">Surabaya</button>
+      <button onclick="keKota(-5.15,119.45,8)">Makassar</button>
+      <button onclick="keKota(1.36,103.99,9)">Singapura</button>
+      <button onclick="keKota(-3,118,5)">Indonesia</button>
+    </div>
+  </div>
+</div>
+
+<div class="zoom">
+  <button onclick="map.zoomIn()">＋</button>
+  <button onclick="map.zoomOut()">－</button>
+  <button onclick="keKota(-8.65,115.20,8)">◎</button>
+</div>
+
+<div class="panel" id="panel"></div>
+<div id="map"></div>
+<div class="status" id="status">Mengambil data pesawat live...</div>
+
+<div class="toolbar">
+  <button class="aktif" onclick="toggleLabel(this)"><span>🏷</span>Label</button>
+  <button onclick="toggleSatelit(this)"><span>🛰</span>Satelit</button>
+  <button onclick="toggleDarat(this)"><span>🛬</span>Sembunyikan di darat</button>
+  <button onclick="ambilData()"><span>↻</span>Refresh</button>
+</div>
+
+<script>
+const map = L.map('map', {minZoom:5, maxZoom:12}).setView([-4.5, 117], 5);
+const petaBiasa = L.tileLayer(
+ 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+ {attribution:'Tiles © Esri | Data ADS-B: adsb.fi / OpenSky', maxZoom:18}).addTo(map);
+const petaSatelit = L.tileLayer(
+ 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+ {attribution:'Tiles © Esri', maxZoom:18});
+
+let markers = {}, jejak = {}, garis = {}, dataPesawat = {};
+let dipilih = null, ikuti = false, timerGeser = null, sedangAmbil = false;
+let tampilLabel = true, sembunyiDarat = false;
+
+const ikon = (track, aktif) => L.divIcon({
+  className:'', iconSize:[28,28], iconAnchor:[14,14],
+  html:`<div class="pesawat" style="color:${aktif?'#ff3b30':'#f5c518'};
+        transform:rotate(${(track||0)-45}deg)">✈</div>`
+});
+
+async function ambilJSON(url){
+  const jalur = [
+    'https://api.codetabs.com/v1/proxy?quest=' + url,
+    'https://api.cors.lol/?url=' + encodeURIComponent(url),
+    'https://cors.eu.org/' + url,
+    url
+  ];
+  let err;
+  for(const u of jalur){
+    try{
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 6000);
+      const res = await fetch(u, {signal: ctrl.signal});
+      clearTimeout(t);
+      if(!res.ok) throw new Error(res.status);
+      return await res.json();
+    }catch(e){ err = e; }
+  }
+  throw err;
+}
+
+function titikAmbil(){
+  const c = map.getCenter();
+  const b = map.getBounds();
+  const lebar = b.getEast() - b.getWest();
+  const tinggi = b.getNorth() - b.getSouth();
+  const nx = Math.min(3, Math.max(1, Math.ceil(lebar / 4.2)));
+  const ny = Math.min(3, Math.max(1, Math.ceil(tinggi / 4.2)));
+  const titik = [];
+  for(let i = 0; i < ny; i++)
+    for(let j = 0; j < nx; j++)
+      titik.push([
+        c.lat + (i - (ny - 1) / 2) * 4.2,
+        c.lng + (j - (nx - 1) / 2) * 4.2
+      ]);
+  return titik;
+}
+
+// Sumber cadangan: OpenSky Network
+async function ambilOpenSky(){
+  const b = map.getBounds();
+  const url = 'https://opensky-network.org/api/states/all' +
+    `?lamin=${b.getSouth().toFixed(3)}&lomin=${b.getWest().toFixed(3)}` +
+    `&lamax=${b.getNorth().toFixed(3)}&lomax=${b.getEast().toFixed(3)}`;
+  const json = await ambilJSON(url);
+  return (json.states || [])
+    .filter(s => s[5] != null && s[6] != null)
+    .map(s => ({
+      hex: s[0],
+      flight: (s[1] || '').trim(),
+      r: '', t: '', desc: 'Negara asal: ' + (s[2] || '-'),
+      ownOp: '',
+      lon: s[5], lat: s[6],
+      alt_baro: s[8] ? 'ground' : (s[7] != null ? s[7] * 3.281 : null),
+      gs: s[9] != null ? s[9] * 1.944 : null,
+      track: s[10],
+      baro_rate: s[11] != null ? Math.round(s[11] * 196.85) : null,
+      squawk: s[14] || ''
+    }));
+}
+
+async function ambilData(){
+  if(sedangAmbil) return;
+  sedangAmbil = true;
+  document.getElementById('status').textContent = 'Memuat pesawat...';
+
+  const hasil = await Promise.allSettled(
+    titikAmbil().map(([lat, lon]) => ambilJSON(
+      `https://opendata.adsb.fi/api/v3/lat/${lat.toFixed(3)}/lon/${lon.toFixed(3)}/dist/250`))
+  );
+  const gabungan = {};
+  hasil.forEach(h => {
+    if(h.status === 'fulfilled')
+      (h.value.ac || []).forEach(p => { if(p.lat && p.lon) gabungan[p.hex] = p; });
+  });
+  let daftar = Object.values(gabungan);
+
+  if(!daftar.length){
+    try{ daftar = await ambilOpenSky(); }catch(e){}
+  }
+
+  if(daftar.length){
+    document.getElementById('jumlah').textContent = daftar.length + ' pesawat';
+    document.getElementById('status').textContent =
+      'Live • ' + new Date().toLocaleTimeString('id-ID') + ' • geser peta, data mengikuti';
+    gambar(daftar);
+    isiDaftar(daftar);
+  }else{
+    document.getElementById('status').textContent =
+      'Data belum tembus, mencoba lagi sebentar...';
+  }
+  sedangAmbil = false;
+}
+
+map.on('moveend', () => {
+  clearTimeout(timerGeser);
+  timerGeser = setTimeout(ambilData, 500);
+});
+function keKota(lat, lng, zoom){ map.setView([lat, lng], zoom); }
+
+function gambar(daftar){
+  const ada = new Set();
+  daftar.forEach(p => {
+    if(sembunyiDarat && p.alt_baro === 'ground') return;
+    const id = p.hex;
+    ada.add(id);
+    dataPesawat[id] = p;
+    const pos = [p.lat, p.lon];
+    const cs = (p.flight || '').trim() || p.r || id.toUpperCase();
+    if(!markers[id]){
+      markers[id] = L.marker(pos, {icon:ikon(p.track,false)}).addTo(map);
+      markers[id].bindTooltip(cs, {permanent:true, direction:'right',
+        offset:[12,0], className:'label'});
+      markers[id].on('click', () => pilih(id));
+      jejak[id] = [];
+    }
+    markers[id].setLatLng(pos);
+    markers[id].setIcon(ikon(p.track, id === dipilih));
+    markers[id].setTooltipContent(cs);
+    if(tampilLabel && map.getZoom() >= 7) markers[id].openTooltip();
+    else markers[id].closeTooltip();
+
+    jejak[id].push(pos);
+    if(jejak[id].length > 60) jejak[id].shift();
+    if(id === dipilih){
+      if(garis[id]) garis[id].setLatLngs(jejak[id]);
+      else garis[id] = L.polyline(jejak[id],
+        {color:'#fff', weight:2, opacity:.9}).addTo(map);
+      if(ikuti) map.panTo(pos, {animate:true});
+      tampilPanel(p);
+    }
+  });
+  Object.keys(markers).forEach(id => {
+    if(!ada.has(id) && id !== dipilih){
+      map.removeLayer(markers[id]); delete markers[id];
+      if(garis[id]){ map.removeLayer(garis[id]); delete garis[id]; }
+    }
+  });
+}
+
+function isiDaftar(daftar){
+  const bali = L.latLng(-8.65, 115.20);
+  const urut = daftar
+    .filter(p => (p.flight || '').trim())
+    .sort((a,b) => bali.distanceTo([a.lat,a.lon]) - bali.distanceTo([b.lat,b.lon]))
+    .slice(0, 5);
+  document.getElementById('daftar').innerHTML = urut.length
+    ? urut.map((p,i) => `
+      <div class="item" onclick="lompatKe('${p.hex}')">
+        <b>${i+1}. ${(p.flight||'').trim()}</b>
+        <span class="tag">${p.r || '-'}</span>
+        <span class="tag biru">${p.t || '-'}</span>
+        <small>${p.desc || ''} • ${ft(p.alt_baro)} • ${kmh(p.gs)}</small>
+      </div>`).join('')
+    : '<div class="item"><small>Tidak ada pesawat terdeteksi</small></div>';
+}
+function lompatKe(id){
+  const p = dataPesawat[id];
+  if(p){ map.setView([p.lat, p.lon], 9); pilih(id); }
+}
+
+function pilih(id){
+  dipilih = id; ikuti = false;
+  Object.values(garis).forEach(g => map.removeLayer(g)); garis = {};
+  if(dataPesawat[id]) tampilPanel(dataPesawat[id]);
+  ambilData();
+}
+const ft = v => (v === 'ground' || v == null) ? 'Di darat'
+  : Math.round(v).toLocaleString('id-ID') + ' ft';
+const kmh = v => v == null ? '-' : Math.round(v * 1.852) + ' km/jam';
+
+function tampilPanel(p){
+  const cs = (p.flight || '').trim() || '-';
+  document.getElementById('panel').style.display = 'block';
+  document.getElementById('panel').innerHTML = `
+    <button class="tutup" onclick="tutupPanel()">✕</button>
+    <div class="cs">${cs}</div>
+    <div style="color:#ccc">${p.desc || p.t || 'Pesawat'} ${p.t ? '('+p.t+')' : ''}</div>
+    <div class="row"><small>REGISTRASI</small><b>${p.r || '-'}</b></div>
+    <div class="row"><small>OPERATOR</small><b>${p.ownOp || '-'}</b></div>
+    <div class="grid">
+      <div class="row"><small>KETINGGIAN</small><b>${ft(p.alt_baro)}</b></div>
+      <div class="row"><small>KECEPATAN</small><b>${kmh(p.gs)}</b></div>
+      <div class="row"><small>ARAH</small><b>${p.track != null ? Math.round(p.track)+'°' : '-'}</b></div>
+      <div class="row"><small>NAIK / TURUN</small>
+        <b>${p.baro_rate != null ? p.baro_rate.toLocaleString('id-ID')+' ft/mnt' : '-'}</b></div>
+      <div class="row"><small>SQUAWK</small><b>${p.squawk || '-'}</b></div>
+      <div class="row"><small>KODE ICAO</small><b>${p.hex.toUpperCase()}</b></div>
+    </div>
+    <button class="btn" onclick="ikuti=!ikuti;this.textContent=ikuti?'⏸ Berhenti Mengikuti':'◎ Ikuti Pesawat Ini'">
+      ${ikuti ? '⏸ Berhenti Mengikuti' : '◎ Ikuti Pesawat Ini'}</button>`;
+}
+function tutupPanel(){
+  dipilih = null; ikuti = false;
+  document.getElementById('panel').style.display = 'none';
+  Object.values(garis).forEach(g => map.removeLayer(g)); garis = {};
+  ambilData();
+}
+
+function toggleLabel(btn){
+  tampilLabel = !tampilLabel;
+  btn.classList.toggle('aktif', tampilLabel);
+  ambilData();
+}
+function toggleSatelit(btn){
+  const nyala = btn.classList.toggle('aktif');
+  if(nyala){ map.removeLayer(petaBiasa); petaSatelit.addTo(map); }
+  else{ map.removeLayer(petaSatelit); petaBiasa.addTo(map); }
+}
+function toggleDarat(btn){
+  sembunyiDarat = !sembunyiDarat;
+  btn.classList.toggle('aktif', sembunyiDarat);
+  ambilData();
+}
+
+document.getElementById('cari').addEventListener('change', async e => {
+  const q = e.target.value.trim().toUpperCase().replace(/\s/g,'');
+  if(!q) return;
+  document.getElementById('status').textContent = 'Mencari ' + q + '...';
+  try{
+    const json = await ambilJSON(
+      'https://opendata.adsb.fi/api/v2/callsign/' + q);
+    const p = (json.ac || []).find(x => x.lat && x.lon);
+    if(p){
+      dataPesawat[p.hex] = p;
+      map.setView([p.lat, p.lon], 9);
+      pilih(p.hex);
+    }else{
+      alert(q + ' tidak terdeteksi. Mungkin belum terbang atau di luar jangkauan penerima.');
+      ambilData();
+    }
+  }catch(err){ alert('Pencarian gagal, cek internet.'); }
+});
+
+ambilData();
+setInterval(ambilData, 15000);
+</script>
+</body>
+</html>
